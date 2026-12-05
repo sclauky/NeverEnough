@@ -16,10 +16,16 @@ export interface AuthResponse {
   token_type: string;
 }
 
-export interface UserResponse {
+export interface UserPublic {
   id: string;
-  email: string;
   username: string;
+  profile_picture_url: string | null;
+}
+
+export interface UserMe extends UserPublic {
+  email: string;
+  is_active: boolean;
+  created_at: string;
 }
 
 export function login(credentials: LoginCredentials) {
@@ -30,14 +36,14 @@ export function login(credentials: LoginCredentials) {
 }
 
 export function register(data: RegisterData) {
-  return apiRequest<UserResponse>("/users/register", {
+  return apiRequest<UserMe>("/users/register", {
     method: "POST",
     body: JSON.stringify(data),
   });
 }
 
 export function getCurrentUser(token: string) {
-  return apiRequest<UserResponse>("/users/me", {
+  return apiRequest<UserPublic>("/users/me", {
     headers: {
       Authorization: `Bearer ${token}`,
     },
