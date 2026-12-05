@@ -62,6 +62,9 @@ class UserBudgetOverview(BaseModel):
     people_count: int
     period_start: date
     period_end: date
-    planned_spending: Decimal
-    remaining_budget: Decimal
-    is_over_budget: bool
+    consumed_spending: Decimal
+    purchase_spending: Decimal
+    consumed_remaining_budget: Decimal
+    purchase_remaining_budget: Decimal
+    consumed_is_over_budget: bool
+    purchase_is_over_budget: bool
