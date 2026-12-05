@@ -1,3 +1,7 @@
+from datetime import date, timedelta
+from decimal import Decimal
+import calendar
+
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -6,11 +10,15 @@ from app.core.dependencies import get_current_user
 from app.db.session import get_session
 from app.models.user import User
 from app.models.user_budget import UserBudget
+from app.models.meal_plan import MealPlan
+from app.models.meal_plan_entry import MealPlanEntry
 from app.schemas.user_budget import (
     UserBudgetCreate,
     UserBudgetPublic,
     UserBudgetUpdate,
+    UserBudgetOverview,
 )
+from app.services.recipe_cost import calculate_recipe_cost
 
 
 router = APIRouter(
@@ -74,6 +82,103 @@ async def get_my_budget(
         )
 
     return budget
+
+
+@router.get(
+    "/me/overview",
+    response_model=UserBudgetOverview,
+)
+async def get_my_budget_overview(
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> UserBudgetOverview:
+    budget = await session.scalar(
+        select(UserBudget).where(
+            UserBudget.user_id == current_user.id,
+        )
+    )
+
+    if budget is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No budget found for this user.",
+        )
+
+    today = date.today()
+
+    if budget.period_type == "week":
+        period_start = today - timedelta(days=today.weekday())
+        period_end = period_start + timedelta(days=6)
+    else:
+        period_start = today.replace(day=1)
+        last_day = calendar.monthrange(today.year, today.month)[1]
+        period_end = today.replace(day=last_day)
+
+    entries = (
+        await session.scalars(
+            select(MealPlanEntry)
+            .join(
+                MealPlan,
+                MealPlanEntry.meal_plan_id == MealPlan.id,
+            )
+            .where(
+                MealPlan.user_id == current_user.id,
+                MealPlanEntry.scheduled_date >= period_start,
+                MealPlanEntry.scheduled_date <= period_end,
+            )
+        )
+    ).all()
+
+    consumed_spending = Decimal("0.00")
+    purchase_spending = Decimal("0.00")
+
+    for entry in entries:
+        try:
+            recipe_cost = await calculate_recipe_cost(
+                session=session,
+                recipe_id=entry.recipe_id,
+                servings=entry.servings,
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(exc),
+            ) from exc
+
+        consumed_totals = [
+            store["consumed_optimization"]["total"]
+            for store in recipe_cost["stores"]
+            if store["consumed_optimization"]["complete"]
+        ]
+
+        purchase_totals = [
+            store["purchase_optimization"]["total"]
+            for store in recipe_cost["stores"]
+            if store["purchase_optimization"]["complete"]
+        ]
+
+        if consumed_totals:
+            consumed_spending += min(consumed_totals)
+
+        if purchase_totals:
+            purchase_spending += min(purchase_totals)
+
+    consumed_spending = consumed_spending.quantize(Decimal("0.01"))
+    purchase_spending = purchase_spending.quantize(Decimal("0.01"))
+
+    return UserBudgetOverview(
+        amount=budget.amount,
+        period_type=budget.period_type,
+        people_count=budget.people_count,
+        period_start=period_start,
+        period_end=period_end,
+        consumed_spending=consumed_spending,
+        purchase_spending=purchase_spending,
+        consumed_remaining_budget=budget.amount - consumed_spending,
+        purchase_remaining_budget=budget.amount - purchase_spending,
+        consumed_is_over_budget=consumed_spending > budget.amount,
+        purchase_is_over_budget=purchase_spending > budget.amount,
+    )
 
 
 @router.patch(
