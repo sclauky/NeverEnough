@@ -3,10 +3,12 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 import Home from "./pages/Home";
-
-function Placeholder({ title }: { title: string }) {
-  return <main>{title}</main>;
-}
+import Recipes from "./pages/Recipes";
+import RecipeDetail from "./pages/RecipeDetails";
+import MealPlans from "./pages/MealPlans";
+import ShoppingLists from "./pages/ShoppingLists";
+import Budget from "./pages/Budget";
+import Profile from "./pages/Profile";
 
 export default function App() {
   return (
@@ -17,12 +19,12 @@ export default function App() {
 
         <Route element={<ProtectedRoute />}>
           <Route path="/" element={<Home />} />
-          <Route path="/recipes" element={<Placeholder title="Recettes" />} />
-          <Route path="/recipes/:recipeId" element={<Placeholder title="Détail de la recette" />} />
-          <Route path="/meal-plans" element={<Placeholder title="Menus" />} />
-          <Route path="/shopping-lists" element={<Placeholder title="Listes de courses" />} />
-          <Route path="/budget" element={<Placeholder title="Budget" />} />
-          <Route path="/profile" element={<Placeholder title="Profil" />} />
+          <Route path="/recipes" element={<Recipes />} />
+          <Route path="/recipes/:recipeId" element={<RecipeDetail />} />
+          <Route path="/meal-plans" element={<MealPlans />} />
+          <Route path="/shopping-lists" element={<ShoppingLists />} />
+          <Route path="/budget" element={<Budget />} />
+          <Route path="/profile" element={<Profile />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />
