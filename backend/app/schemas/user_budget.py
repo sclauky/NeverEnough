@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -52,3 +52,16 @@ class UserBudgetPublic(BaseModel):
     people_count: int
     created_at: datetime
     updated_at: datetime
+
+
+class UserBudgetOverview(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    amount: Decimal
+    period_type: Literal["week", "month"]
+    people_count: int
+    period_start: date
+    period_end: date
+    planned_spending: Decimal
+    remaining_budget: Decimal
+    is_over_budget: bool
