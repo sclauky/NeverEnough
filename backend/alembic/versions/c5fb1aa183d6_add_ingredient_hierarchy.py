@@ -1,4 +1,3 @@
-
 """add ingredient hierarchy"""
 
 from typing import Sequence, Union
