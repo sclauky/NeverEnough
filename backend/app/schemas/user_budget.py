@@ -68,3 +68,6 @@ class UserBudgetOverview(BaseModel):
     purchase_remaining_budget: Decimal
     consumed_is_over_budget: bool
     purchase_is_over_budget: bool
+    consumed_complete: bool
+    purchase_complete: bool
+    missing_ingredients: list[str]
