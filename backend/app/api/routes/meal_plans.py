@@ -7,14 +7,30 @@ from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from collections import defaultdict
+
 from app.core.dependencies import get_current_user
+
 from app.db.session import get_session
+
 from app.models.meal_plan import MealPlan
 from app.models.meal_plan_entry import MealPlanEntry
 from app.models.recipe import Recipe
 from app.models.recipe_ingredient import RecipeIngredient
 from app.models.user import User
 from app.models.user_budget import UserBudget
+from app.models.ingredient import Ingredient
+from app.models.product import Product
+from app.models.product_price import ProductPrice
+
+from app.services.recipe_cost import (
+    BASE_UNITS,
+    UNIT_CONVERSIONS,
+    build_selection,
+    convert_quantity,
+    normalize_unit,
+)
+
 from app.schemas.meal_plan import MealPlanCreate, MealPlanPublic
 from app.schemas.meal_plan_entry import (
     MealPlanEntryCreate,
@@ -91,41 +107,203 @@ async def get_budget_overview(
         budget.period_type,
     )
 
-    planned_spending = await session.scalar(
-        select(
-            func.coalesce(
-                func.sum(
-                    RecipeIngredient.quantity
-                    * MealPlanEntry.servings
-                    / Recipe.servings
+    rows = (
+        await session.execute(
+            select(
+                RecipeIngredient.ingredient_id,
+                RecipeIngredient.quantity,
+                RecipeIngredient.unit,
+                Recipe.servings,
+                MealPlanEntry.servings,
+                Ingredient.name,
+            )
+            .select_from(MealPlanEntry)
+            .join(
+                MealPlan,
+                MealPlan.id == MealPlanEntry.meal_plan_id,
+            )
+            .join(
+                Recipe,
+                Recipe.id == MealPlanEntry.recipe_id,
+            )
+            .join(
+                RecipeIngredient,
+                RecipeIngredient.recipe_id == Recipe.id,
+            )
+            .join(
+                Ingredient,
+                Ingredient.id == RecipeIngredient.ingredient_id,
+            )
+            .where(
+                MealPlan.user_id == current_user.id,
+                MealPlanEntry.scheduled_date.between(
+                    period_start,
+                    period_end,
                 ),
-                0,
             )
         )
-        .select_from(MealPlanEntry)
-        .join(
-            MealPlan,
-            MealPlan.id == MealPlanEntry.meal_plan_id,
+    ).all()
+
+    ingredient_totals = {}
+    missing_ingredients = set()
+
+    for (
+        ingredient_id,
+        quantity,
+        unit,
+        recipe_servings,
+        planned_servings,
+        ingredient_name,
+    ) in rows:
+        if (
+            quantity is None
+            or unit is None
+            or recipe_servings <= 0
+        ):
+            missing_ingredients.add(str(ingredient_id))
+            continue
+
+        unit_data = UNIT_CONVERSIONS.get(
+            normalize_unit(unit)
         )
-        .join(
-            Recipe,
-            Recipe.id == MealPlanEntry.recipe_id,
+
+        if unit_data is None:
+            missing_ingredients.add(str(ingredient_id))
+            continue
+
+        dimension, conversion_factor = unit_data
+
+        if ingredient_id not in ingredient_totals:
+            ingredient_totals[ingredient_id] = {
+                "quantity": Decimal("0"),
+                "dimension": dimension,
+                "unit": BASE_UNITS[dimension],
+                "name": ingredient_name,
+            }
+
+        total = ingredient_totals[ingredient_id]
+
+        if total["dimension"] != dimension:
+            missing_ingredients.add(str(ingredient_id))
+            continue
+
+        scale = (
+            Decimal(planned_servings)
+            / Decimal(recipe_servings)
         )
-        .join(
-            RecipeIngredient,
-            RecipeIngredient.recipe_id == Recipe.id,
+
+        total["quantity"] += (
+            quantity * scale * conversion_factor
         )
-        .where(
-            MealPlan.user_id == current_user.id,
-            MealPlanEntry.scheduled_date.between(
-                period_start,
-                period_end,
-            ),
+
+    ingredient_ids = list(ingredient_totals)
+
+    products = defaultdict(list)
+
+    if ingredient_ids:
+        latest_prices = (
+            select(
+                ProductPrice.product_id.label("product_id"),
+                ProductPrice.store_id.label("store_id"),
+                ProductPrice.price.label("price"),
+                ProductPrice.currency_code.label("currency_code"),
+                func.row_number()
+                .over(
+                    partition_by=(
+                        ProductPrice.product_id,
+                        ProductPrice.store_id,
+                    ),
+                    order_by=(
+                        ProductPrice.observed_at.desc(),
+                        ProductPrice.created_at.desc(),
+                    ),
+                )
+                .label("row_number"),
+            )
+            .subquery()
         )
+
+        results = (
+            await session.execute(
+                select(
+                    Product,
+                    latest_prices.c.price,
+                    latest_prices.c.currency_code,
+                )
+                .join(
+                    latest_prices,
+                    latest_prices.c.product_id == Product.id,
+                )
+                .where(
+                    Product.ingredient_id.in_(ingredient_ids),
+                    latest_prices.c.row_number == 1,
+                )
+            )
+        ).all()
+
+        currencies = {
+            currency_code
+            for _, _, currency_code in results
+        }
+
+        if len(currencies) == 1:
+            for product, price, currency_code in results:
+                ingredient_id = product.ingredient_id
+                required = ingredient_totals.get(ingredient_id)
+
+                if required is None:
+                    continue
+
+                package_quantity = convert_quantity(
+                    product.package_quantity,
+                    product.package_unit,
+                    required["unit"],
+                )
+
+                if package_quantity is None or package_quantity <= 0:
+                    continue
+
+                products[ingredient_id].append(
+                    {
+                        "product_id": product.id,
+                        "product_name": product.name,
+                        "brand": product.brand,
+                        "package_quantity": product.package_quantity,
+                        "package_unit": product.package_unit,
+                        "package_price": price,
+                        "currency_code": currency_code,
+                        "unit_price": price / package_quantity,
+                        "package_base_quantity": package_quantity,
+                    }
+                )
+
+    consumed_selection = build_selection(
+        ingredient_totals,
+        products,
+        "consumed",
     )
 
-    planned_spending = Decimal(str(planned_spending or 0))
-    remaining_budget = budget.amount - planned_spending
+    purchase_selection = build_selection(
+        ingredient_totals,
+        products,
+        "purchase",
+    )
+
+    missing_ingredients.update(
+        consumed_selection["missing_ingredients"]
+    )
+
+    missing_ingredients.update(
+        purchase_selection["missing_ingredients"]
+    )
+
+    consumed_spending = consumed_selection["total"]
+    purchase_spending = purchase_selection["total"]
+
+    consumed_remaining = budget.amount - consumed_spending
+    purchase_remaining = budget.amount - purchase_spending
+
+    complete = not missing_ingredients
 
     return UserBudgetOverview(
         amount=budget.amount,
@@ -133,9 +311,15 @@ async def get_budget_overview(
         people_count=budget.people_count,
         period_start=period_start,
         period_end=period_end,
-        planned_spending=planned_spending,
-        remaining_budget=remaining_budget,
-        is_over_budget=remaining_budget < 0,
+        consumed_spending=consumed_spending,
+        purchase_spending=purchase_spending,
+        consumed_remaining_budget=consumed_remaining,
+        purchase_remaining_budget=purchase_remaining,
+        consumed_is_over_budget=consumed_remaining < 0,
+        purchase_is_over_budget=purchase_remaining < 0,
+        consumed_complete=complete,
+        purchase_complete=complete,
+        missing_ingredients=sorted(missing_ingredients),
     )
 
 
