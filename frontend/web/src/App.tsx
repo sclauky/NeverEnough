@@ -5,6 +5,7 @@ import Register from "./pages/Register";
 import Home from "./pages/Home";
 import Recipes from "./pages/Recipes";
 import RecipeDetail from "./pages/RecipeDetails";
+import ShoppingListDetail from "./pages/ShoppingListDetail";
 import MealPlans from "./pages/MealPlans";
 import ShoppingLists from "./pages/ShoppingLists";
 import Budget from "./pages/Budget";
@@ -23,6 +24,10 @@ export default function App() {
           <Route path="/recipes/:recipeId" element={<RecipeDetail />} />
           <Route path="/meal-plans" element={<MealPlans />} />
           <Route path="/shopping-lists" element={<ShoppingLists />} />
+          <Route
+            path="/shopping-lists/:id"
+            element={<ShoppingListDetail />}
+          />
           <Route path="/budget" element={<Budget />} />
           <Route path="/profile" element={<Profile />} />
         </Route>
