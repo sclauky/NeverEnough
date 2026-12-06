@@ -31,3 +31,7 @@ export function getRecipes(params: RecipeSearchParams = {}) {
     `/recipes${queryString ? `?${queryString}` : ""}`,
   );
 }
+
+export function getRecipe(recipeId: string) {
+    return apiRequest<Recipe>(`/recipes/${recipeId}`);
+}
