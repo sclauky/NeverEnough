@@ -26,6 +26,7 @@ interface AuthContextType {
   isLoading: boolean;
   login: (credentials: LoginCredentials) => Promise<void>;
   register: (data: RegisterData) => Promise<UserMe>;
+  refreshUser: () => Promise<void>;
   logout: () => void;
 }
 
@@ -64,6 +65,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return registerRequest(data);
   }
 
+  async function refreshUser() {
+    const token = getToken();
+
+    if (!token) {
+      setUser(null);
+      return;
+    }
+
+    setUser(await getCurrentUser(token));
+  }
+
   function logout() {
     removeToken();
     setUser(null);
@@ -77,6 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isLoading,
         login,
         register,
+        refreshUser,
         logout,
       }}
     >
