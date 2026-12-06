@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../api/errorMessage";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -8,53 +9,52 @@ import {
 } from "../api/shoppingLists";
 
 export default function ShoppingLists() {
-  const [shoppingLists, setShoppingLists] = useState<ShoppingList[]>([]);
+  const [lists, setLists] = useState<ShoppingList[]>([]);
   const [title, setTitle] = useState("");
-  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
 
-  async function loadShoppingLists() {
-    setError("");
-    setIsLoading(true);
-
+  async function loadLists() {
     try {
-      setShoppingLists(await getShoppingLists());
-    } catch {
-      setError("Impossible de charger les listes de courses.");
+      setLists(await getShoppingLists());
+      setError("");
+    } catch (caught) {
+      setError(getErrorMessage(caught, "Impossible de charger les listes de courses."));
     } finally {
       setIsLoading(false);
     }
   }
 
   useEffect(() => {
-    void loadShoppingLists();
+    void loadLists();
   }, []);
 
-  async function handleCreate(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function handleCreate() {
     setError("");
+    setIsSaving(true);
 
     try {
       await createShoppingList({
         title: title.trim() || null,
       });
       setTitle("");
-      await loadShoppingLists();
-    } catch {
-      setError("Impossible de créer la liste de courses.");
+      await loadLists();
+    } catch (caught) {
+      setError(getErrorMessage(caught, "Impossible de créer la liste."));
+    } finally {
+      setIsSaving(false);
     }
   }
 
-  async function handleDelete(shoppingListId: string) {
-    if (!window.confirm("Supprimer cette liste de courses ?")) {
-      return;
-    }
+  async function handleDelete(id: string) {
+    if (!window.confirm("Supprimer cette liste de courses ?")) return;
 
     try {
-      await deleteShoppingList(shoppingListId);
-      await loadShoppingLists();
-    } catch {
-      setError("Impossible de supprimer cette liste.");
+      await deleteShoppingList(id);
+      setLists((current) => current.filter((list) => list.id !== id));
+    } catch (caught) {
+      setError(getErrorMessage(caught, "Impossible de supprimer cette liste."));
     }
   }
 
@@ -62,43 +62,55 @@ export default function ShoppingLists() {
     <main>
       <h1>Mes listes de courses</h1>
 
-      <form onSubmit={handleCreate}>
-        <label htmlFor="shopping-list-title">Nom de la liste</label>
-        <input
-          id="shopping-list-title"
-          type="text"
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          maxLength={120}
-          placeholder="Ex. : Courses de la semaine"
-        />
-        <button type="submit">Créer une liste</button>
-      </form>
-
-      {error && <p role="alert">{error}</p>}
-      {isLoading && <p>Chargement des listes...</p>}
-
-      {!isLoading && shoppingLists.length === 0 && (
-        <p>Tu n'as pas encore de liste de courses.</p>
-      )}
+      <section>
+        <h2>Créer une liste</h2>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleCreate();
+          }}
+        >
+          <input
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="Nom de la liste (facultatif)"
+          />
+          <button type="submit" disabled={isSaving}>
+            {isSaving ? "Création..." : "Créer une liste"}
+          </button>
+        </form>
+      </section>
 
       <section>
-        {shoppingLists.map((shoppingList) => (
-          <article key={shoppingList.id}>
-            <h2>
-              <Link to={`/shopping-lists/${shoppingList.id}`}>
-                {shoppingList.title || "Liste sans nom"}
-              </Link>
-            </h2>
-            <button
-              type="button"
-              onClick={() => void handleDelete(shoppingList.id)}
-            >
-              Supprimer
-            </button>
-          </article>
-        ))}
+        <h2>Mes listes enregistrées</h2>
+        {isLoading ? (
+          <p>Chargement...</p>
+        ) : lists.length === 0 ? (
+          <p>Tu n'as pas encore de liste de courses.</p>
+        ) : (
+          lists.map((list) => (
+            <article key={list.id}>
+              <h3>
+                <Link to={`/shopping-lists/${list.id}`}>
+                  {list.title || "Liste sans titre"}
+                </Link>
+              </h3>
+              <p>
+                Créée le{" "}
+                {new Date(list.created_at).toLocaleDateString("fr-FR")}
+              </p>
+              <button
+                type="button"
+                onClick={() => void handleDelete(list.id)}
+              >
+                Supprimer
+              </button>
+            </article>
+          ))
+        )}
       </section>
+
+      {error && <p>{error}</p>}
     </main>
   );
 }

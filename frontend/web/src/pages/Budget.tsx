@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../api/errorMessage";
 import { useEffect, useState } from "react";
 import {
   getBudget,
@@ -71,8 +72,8 @@ export default function Budget() {
       setHasBudget(true);
       const budgetOverview = await getBudgetOverview();
       setOverview(budgetOverview);
-    } catch {
-      setError("Impossible d'enregistrer le budget.");
+    } catch (caught) {
+      setError(getErrorMessage(caught, "Impossible d'enregistrer le budget."));
     } finally {
       setIsSaving(false);
     }
@@ -150,6 +151,11 @@ export default function Budget() {
               ? "Budget dépassé"
               : "Budget respecté"}
           </p>
+          <p>
+            {overview.consumed_complete
+              ? "Tous les ingrédients ont un prix connu."
+              : "Calcul incomplet : certains ingrédients n'ont pas de prix connu."}
+          </p>
 
           <h3>Coût des paquets à acheter</h3>
           <p>Dépenses prévues : {Number(overview.purchase_spending).toFixed(2)} €</p>
@@ -159,6 +165,26 @@ export default function Budget() {
               ? "Budget dépassé"
               : "Budget respecté"}
           </p>
+          <p>
+            {overview.purchase_complete
+              ? "Tous les ingrédients ont un prix connu."
+              : "Calcul incomplet : certains ingrédients n'ont pas de prix connu."}
+          </p>
+
+          {!overview.consumed_complete || !overview.purchase_complete ? (
+            <div>
+              <h3>Ingrédients sans prix connu</h3>
+              {overview.missing_ingredients.length > 0 ? (
+                <ul>
+                  {overview.missing_ingredients.map((ingredient, index) => (
+                    <li key={`${ingredient}-${index}`}>{ingredient}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p>Aucun ingrédient manquant n'a été identifié.</p>
+              )}
+            </div>
+          ) : null}
         </section>
       )}
     </main>

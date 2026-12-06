@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../api/errorMessage";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import {
@@ -41,8 +42,8 @@ export default function MealPlanDetail() {
       setMealPlan(planData);
       setEntries(entryData);
       setRecipes(recipeData);
-    } catch {
-      setError("Impossible de charger ce planning.");
+    } catch (caught) {
+      setError(getErrorMessage(caught, "Impossible de charger ce planning."));
     } finally {
       setIsLoading(false);
     }
@@ -58,13 +59,12 @@ export default function MealPlanDetail() {
   try {
     const shoppingList = await createShoppingListFromMealPlan(id);
     navigate(`/shopping-lists/${shoppingList.id}`);
-  } catch {
-    setError("Impossible de générer la liste de courses.");
+  } catch (caught) {
+    setError(getErrorMessage(caught, "Impossible de générer la liste de courses."));
   }
 }
 
-  async function handleAddEntry(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function handleAddEntry() {
 
     if (!id || !recipeId || !scheduledDate) return;
 
@@ -85,8 +85,8 @@ export default function MealPlanDetail() {
       setServings("2");
 
       await loadData();
-    } catch {
-      setError("Impossible d'ajouter cette recette au planning.");
+    } catch (caught) {
+      setError(getErrorMessage(caught, "Impossible d'ajouter cette recette au planning."));
     }
   }
 
@@ -100,8 +100,8 @@ export default function MealPlanDetail() {
     try {
       await deleteMealPlanEntry(entryId);
       await loadData();
-    } catch {
-      setError("Impossible de supprimer cette entrée.");
+    } catch (caught) {
+      setError(getErrorMessage(caught, "Impossible de supprimer cette entrée."));
     }
   }
 
@@ -152,7 +152,7 @@ export default function MealPlanDetail() {
       <section>
         <h2>Ajouter une recette</h2>
 
-        <form onSubmit={handleAddEntry}>
+        <form onSubmit={(event) => { event.preventDefault(); void handleAddEntry(); }}>
           <label htmlFor="recipe">Recette</label>
           <select
             id="recipe"

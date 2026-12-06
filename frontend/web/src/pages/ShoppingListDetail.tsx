@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../api/errorMessage";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
@@ -114,8 +115,8 @@ export default function ShoppingListDetail() {
 
     try {
       setShoppingList(await getShoppingList(id));
-    } catch {
-      setError("Impossible de charger cette liste de courses.");
+    } catch (caught) {
+      setError(getErrorMessage(caught, "Impossible de charger cette liste de courses."));
     } finally {
       setIsLoading(false);
     }
@@ -129,9 +130,9 @@ export default function ShoppingListDetail() {
 
     try {
       setOptimization(await getShoppingListOptimization(id));
-    } catch {
+    } catch (caught) {
       setOptimization(null);
-      setOptimizationError("Impossible de calculer l'optimisation.");
+      setOptimizationError(getErrorMessage(caught, "Impossible de calculer l'optimisation."));
     } finally {
       setIsOptimizing(false);
     }
@@ -145,8 +146,7 @@ export default function ShoppingListDetail() {
     void reloadData();
   }, [reloadData]);
 
-  async function handleAddItem(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function handleAddItem() {
 
     if (!id || !name.trim()) return;
 
@@ -163,8 +163,8 @@ export default function ShoppingListDetail() {
       setQuantity("");
       setUnit("");
       await reloadData();
-    } catch {
-      setError("Impossible d'ajouter cet article.");
+    } catch (caught) {
+      setError(getErrorMessage(caught, "Impossible d'ajouter cet article."));
     }
   }
 
@@ -176,8 +176,8 @@ export default function ShoppingListDetail() {
         is_purchased: !item.is_purchased,
       });
       await reloadData();
-    } catch {
-      setError("Impossible de modifier cet article.");
+    } catch (caught) {
+      setError(getErrorMessage(caught, "Impossible de modifier cet article."));
     }
   }
 
@@ -187,8 +187,8 @@ export default function ShoppingListDetail() {
     try {
       await deleteShoppingListItem(id, itemId);
       await reloadData();
-    } catch {
-      setError("Impossible de supprimer cet article.");
+    } catch (caught) {
+      setError(getErrorMessage(caught, "Impossible de supprimer cet article."));
     }
   }
 
@@ -218,7 +218,7 @@ export default function ShoppingListDetail() {
 
       {error && <p role="alert">{error}</p>}
 
-      <form onSubmit={handleAddItem}>
+      <form onSubmit={(event) => { event.preventDefault(); void handleAddItem(); }}>
         <h2>Ajouter un article</h2>
 
         <label htmlFor="item-name">Article</label>

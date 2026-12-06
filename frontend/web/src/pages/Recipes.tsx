@@ -1,77 +1,146 @@
+import { getErrorMessage } from "../api/errorMessage";
+
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { getRecipes, type Recipe } from "../api/recipes";
+import { getRecipes, getMyRecipes, type Recipe } from "../api/recipes";
+
+const PAGE_SIZE = 20;
 
 export default function Recipes() {
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [search, setSearch] = useState("");
-  const [isLoading, setIsLoading] = useState(true);
+  const [view, setView] = useState<"all" | "mine">("all");
+  const [page, setPage] = useState(0);
   const [error, setError] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [hasMore, setHasMore] = useState(false);
 
   useEffect(() => {
-    let isActive = true;
+    setPage(0);
+  }, [search, view]);
 
-    setIsLoading(true);
-    setError("");
+  useEffect(() => {
+    let cancelled = false;
 
-    getRecipes({ search, limit: 20, offset: 0 })
-      .then((data) => {
-        if (isActive) {
-          setRecipes(data);
+    async function loadRecipes() {
+      setIsLoading(true);
+      setError("");
+
+      try {
+        if (view === "mine") {
+          const results = await getMyRecipes();
+
+          if (!cancelled) {
+            const filtered = results.filter((recipe) =>
+              recipe.title.toLowerCase().includes(search.toLowerCase()),
+            );
+
+            setRecipes(filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE));
+            setHasMore(filtered.length > (page + 1) * PAGE_SIZE);
+          }
+        } else {
+          const results = await getRecipes({
+            search: search.trim() || undefined,
+            limit: PAGE_SIZE + 1,
+            offset: page * PAGE_SIZE,
+          });
+
+          if (!cancelled) {
+            setRecipes(results.slice(0, PAGE_SIZE));
+            setHasMore(results.length > PAGE_SIZE);
+          }
         }
-      })
-      .catch(() => {
-        if (isActive) {
-          setError("Impossible de charger les recettes.");
-        }
-      })
-      .finally(() => {
-        if (isActive) {
-          setIsLoading(false);
-        }
-      });
+      } catch (caught) {
+        if (!cancelled) setError(getErrorMessage(caught, "Impossible de charger les recettes."));
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    }
+
+    void loadRecipes();
 
     return () => {
-      isActive = false;
+      cancelled = true;
     };
-  }, [search]);
+  }, [search, view, page]);
 
   return (
     <main>
       <h1>Recettes</h1>
-      <p>Retrouve et découvre des recettes adaptées à ton budget.</p>
+
+      <nav>
+        <Link to="/">Accueil</Link>
+        {" · "}
+        <Link to="/saved-recipes">Mes favoris</Link>
+        {" · "}
+        <Link to="/recipes/new">Créer une recette</Link>
+      </nav>
 
       <input
-        type="search"
-        placeholder="Rechercher une recette..."
         value={search}
         onChange={(event) => setSearch(event.target.value)}
+        placeholder="Rechercher une recette..."
       />
 
-      {isLoading && <p>Chargement des recettes...</p>}
-      {error && <p role="alert">{error}</p>}
+      <div>
+        <button
+          type="button"
+          onClick={() => setView("all")}
+          disabled={view === "all"}
+        >
+          Toutes les recettes
+        </button>
+        <button
+          type="button"
+          onClick={() => setView("mine")}
+          disabled={view === "mine"}
+        >
+          Mes recettes
+        </button>
+      </div>
 
-      {!isLoading && !error && recipes.length === 0 && (
+      {isLoading ? (
+        <p>Chargement...</p>
+      ) : error ? (
+        <p>{error}</p>
+      ) : recipes.length === 0 ? (
         <p>Aucune recette trouvée.</p>
-      )}
-
-      <section>
-        {recipes.map((recipe) => (
+      ) : (
+        recipes.map((recipe) => (
           <article key={recipe.id}>
             <h2>
               <Link to={`/recipes/${recipe.id}`}>{recipe.title}</Link>
             </h2>
-            {recipe.description && <p>{recipe.description}</p>}
-            <p>Pour {recipe.servings} personne(s)</p>
-            {recipe.prep_time_minutes !== null && (
-              <p>Préparation : {recipe.prep_time_minutes} min</p>
-            )}
-            {recipe.cook_time_minutes !== null && (
-              <p>Cuisson : {recipe.cook_time_minutes} min</p>
+            <p>{recipe.description}</p>
+            <p>
+              {recipe.servings} portions · {recipe.average_rating.toFixed(1)}/5
+              {" · "}
+              {recipe.review_count} avis
+            </p>
+            {view === "mine" && (
+              <Link to={`/recipes/${recipe.id}/edit`}>Modifier</Link>
             )}
           </article>
-        ))}
-      </section>
+        ))
+      )}
+
+      <div>
+        <button
+          type="button"
+          disabled={page === 0 || isLoading}
+          onClick={() => setPage((current) => current - 1)}
+        >
+          Précédent
+        </button>
+        <span> Page {page + 1} </span>
+        <button
+          type="button"
+          disabled={!hasMore || isLoading}
+          onClick={() => setPage((current) => current + 1)}
+        >
+          Suivant
+        </button>
+      </div>
     </main>
   );
 }

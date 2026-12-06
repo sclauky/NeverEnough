@@ -1,50 +1,47 @@
+import { getErrorMessage } from "../api/errorMessage";
+
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   createMealPlan,
   deleteMealPlan,
   getMealPlans,
   type MealPlan,
 } from "../api/mealPlans";
-import { Link } from "react-router-dom";
 
 export default function MealPlans() {
-  const [mealPlans, setMealPlans] = useState<MealPlan[]>([]);
+  const [plans, setPlans] = useState<MealPlan[]>([]);
   const [title, setTitle] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
-  const [isLoading, setIsLoading] = useState(true);
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
 
-  async function loadMealPlans() {
+  async function loadPlans() {
     try {
+      setPlans(await getMealPlans());
       setError("");
-      const data = await getMealPlans();
-      setMealPlans(data);
-    } catch {
-      setError("Impossible de charger les menus.");
+    } catch (caught) {
+      setError(getErrorMessage(caught, "Impossible de charger les menus."));
     } finally {
       setIsLoading(false);
     }
   }
 
   useEffect(() => {
-    void loadMealPlans();
+    void loadPlans();
   }, []);
 
-  async function handleSubmit() {
-    if (!startDate || !endDate) {
-      setError("Veuillez renseigner les deux dates.");
-      return;
-    }
-
-    if (endDate < startDate) {
-      setError("La date de fin doit être postérieure à la date de début.");
-      return;
-    }
-
-    setIsSubmitting(true);
+  async function handleCreate() {
     setError("");
+
+    if (!startDate || !endDate || endDate < startDate) {
+      setError("Vérifie les dates de ton menu.");
+      return;
+    }
+
+    setIsSaving(true);
 
     try {
       await createMealPlan({
@@ -56,100 +53,92 @@ export default function MealPlans() {
       setTitle("");
       setStartDate("");
       setEndDate("");
-      await loadMealPlans();
-    } catch {
-      setError("Impossible de créer ce menu.");
+      await loadPlans();
+    } catch (caught) {
+      setError(getErrorMessage(caught, "Impossible de créer le menu."));
     } finally {
-      setIsSubmitting(false);
+      setIsSaving(false);
     }
   }
 
-  async function handleDelete(mealPlanId: string) {
+  async function handleDelete(id: string) {
     if (!window.confirm("Supprimer ce menu ?")) return;
 
     try {
-      await deleteMealPlan(mealPlanId);
-      setMealPlans((current) =>
-        current.filter((mealPlan) => mealPlan.id !== mealPlanId),
-      );
-    } catch {
-      setError("Impossible de supprimer ce menu.");
+      await deleteMealPlan(id);
+      setPlans((current) => current.filter((plan) => plan.id !== id));
+    } catch (caught) {
+      setError(getErrorMessage(caught, "Impossible de supprimer ce menu."));
     }
   }
 
   return (
     <main>
       <h1>Mes menus</h1>
-      <p>Organise tes repas et planifie ta semaine.</p>
 
       <section>
         <h2>Créer un menu</h2>
-
-        <label htmlFor="title">Nom du menu</label>
-        <input
-          id="title"
-          type="text"
-          maxLength={120}
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          placeholder="Ex. : Ma semaine"
-        />
-
-        <label htmlFor="start-date">Date de début</label>
-        <input
-          id="start-date"
-          type="date"
-          value={startDate}
-          onChange={(event) => setStartDate(event.target.value)}
-          required
-        />
-
-        <label htmlFor="end-date">Date de fin</label>
-        <input
-          id="end-date"
-          type="date"
-          min={startDate || undefined}
-          value={endDate}
-          onChange={(event) => setEndDate(event.target.value)}
-          required
-        />
-
-        <button
-          type="button"
-          onClick={() => void handleSubmit()}
-          disabled={isSubmitting}
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleCreate();
+          }}
         >
-          {isSubmitting ? "Création..." : "Créer le menu"}
-        </button>
+          <input
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="Nom du menu (facultatif)"
+          />
+          <label>Date de début</label>
+          <input
+            type="date"
+            value={startDate}
+            onChange={(event) => setStartDate(event.target.value)}
+            required
+          />
+          <label>Date de fin</label>
+          <input
+            type="date"
+            min={startDate || undefined}
+            value={endDate}
+            onChange={(event) => setEndDate(event.target.value)}
+            required
+          />
+          <button type="submit" disabled={isSaving}>
+            {isSaving ? "Création..." : "Créer le menu"}
+          </button>
+        </form>
       </section>
-
-      {error && <p role="alert">{error}</p>}
-      {isLoading && <p>Chargement des menus...</p>}
-
-      {!isLoading && mealPlans.length === 0 && (
-        <p>Tu n'as pas encore créé de menu.</p>
-      )}
 
       <section>
-        {mealPlans.map((mealPlan) => (
-          <article key={mealPlan.id}>
-            <h2>
-              <Link to={`/meal-plans/${mealPlan.id}`}>
-                {mealPlan.title || "Menu sans titre"}
-              </Link>
-            </h2>
-            <p>
-              Du {mealPlan.start_date} au {mealPlan.end_date}
-            </p>
-            <button
-              type="button"
-              onClick={() => void handleDelete(mealPlan.id)}
-            >
-              Supprimer
-            </button>
-          </article>
-        ))}
+        <h2>Mes menus enregistrés</h2>
+        {isLoading ? (
+          <p>Chargement...</p>
+        ) : plans.length === 0 ? (
+          <p>Tu n'as pas encore créé de menu.</p>
+        ) : (
+          plans.map((plan) => (
+            <article key={plan.id}>
+              <h3>
+                <Link to={`/meal-plans/${plan.id}`}>
+                  {plan.title || "Menu sans titre"}
+                </Link>
+              </h3>
+              <p>
+                Du {plan.start_date} au {plan.end_date}
+              </p>
+              <button
+                type="button"
+                onClick={() => void handleDelete(plan.id)}
+              >
+                Supprimer
+              </button>
+            </article>
+          ))
+        )}
       </section>
+
+      {error && <p>{error}</p>}
     </main>
   );
 }

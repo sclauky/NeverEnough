@@ -29,6 +29,9 @@ export interface UserBudgetOverview {
   purchase_remaining_budget: string;
   consumed_is_over_budget: boolean;
   purchase_is_over_budget: boolean;
+  consumed_complete: boolean;
+  purchase_complete: boolean;
+  missing_ingredients: string[];
 }
 
 export function getBudget() {
@@ -50,4 +53,5 @@ export function deleteBudget() {
 
 export function getBudgetOverview() {
   return apiRequest<UserBudgetOverview>("/meal-plans/budget-overview");
+  
 }
