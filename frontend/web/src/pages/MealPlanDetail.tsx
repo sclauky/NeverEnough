@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useNavigate } from "react-router-dom";
 import {
   createMealPlanEntry,
   deleteMealPlanEntry,
@@ -10,9 +10,11 @@ import {
   type MealType,
 } from "../api/mealPlans";
 import { getRecipes, type Recipe } from "../api/recipes";
+import { createShoppingListFromMealPlan } from "../api/shoppingLists";
 
 export default function MealPlanDetail() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
 
   const [mealPlan, setMealPlan] = useState<MealPlan | null>(null);
   const [entries, setEntries] = useState<MealPlanEntry[]>([]);
@@ -49,6 +51,17 @@ export default function MealPlanDetail() {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  async function handleGenerateShoppingList() {
+  if (!id) return;
+
+  try {
+    const shoppingList = await createShoppingListFromMealPlan(id);
+    navigate(`/shopping-lists/${shoppingList.id}`);
+  } catch {
+    setError("Impossible de générer la liste de courses.");
+  }
+}
 
   async function handleAddEntry(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -125,6 +138,11 @@ export default function MealPlanDetail() {
       <Link to="/meal-plans">Retour aux plannings</Link>
 
       <h1>{mealPlan.title || "Mon planning"}</h1>
+
+      <button type="button" onClick={() => void handleGenerateShoppingList()}>
+        Générer ma liste de courses
+      </button>
+
       <p>
         Du {mealPlan.start_date} au {mealPlan.end_date}
       </p>

@@ -5,6 +5,7 @@ import {
   getMealPlans,
   type MealPlan,
 } from "../api/mealPlans";
+import { Link } from "react-router-dom";
 
 export default function MealPlans() {
   const [mealPlans, setMealPlans] = useState<MealPlan[]>([]);
@@ -132,7 +133,11 @@ export default function MealPlans() {
       <section>
         {mealPlans.map((mealPlan) => (
           <article key={mealPlan.id}>
-            <h2>{mealPlan.title || "Menu sans titre"}</h2>
+            <h2>
+              <Link to={`/meal-plans/${mealPlan.id}`}>
+                {mealPlan.title || "Menu sans titre"}
+              </Link>
+            </h2>
             <p>
               Du {mealPlan.start_date} au {mealPlan.end_date}
             </p>
