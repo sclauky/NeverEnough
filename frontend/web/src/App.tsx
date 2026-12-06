@@ -10,6 +10,7 @@ import MealPlans from "./pages/MealPlans";
 import ShoppingLists from "./pages/ShoppingLists";
 import Budget from "./pages/Budget";
 import Profile from "./pages/Profile";
+import MealPlanDetail from "./pages/MealPlanDetail";
 
 export default function App() {
   return (
@@ -31,6 +32,7 @@ export default function App() {
           <Route path="/budget" element={<Budget />} />
           <Route path="/profile" element={<Profile />} />
         </Route>
+        <Route path="/meal-plans/:id" element={<MealPlanDetail />} />
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
